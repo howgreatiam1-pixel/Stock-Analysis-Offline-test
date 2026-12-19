@@ -11,6 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>try{var s=JSON.parse(localStorage.getItem('eap.set')||'{}'),t=s.theme||'dark';if(t==='auto')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>try{var s=JSON.parse(localStorage.getItem('eap.set')||'{}'),l=s.layout||'auto',w=innerWidth;if(l==='auto')l=w<700?'mobile':w<1100?'tablet':'desktop';document.documentElement.dataset.layout=l}catch(e){}</script>
 <title>Equity Analyst Pro — Template-Based Research Engine</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -563,6 +564,24 @@ kbd{background:var(--surface2);border:1px solid var(--border);border-radius:4px;
 .notes-box{width:100%;min-height:110px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:12px;font:500 .85rem/1.6 Syne,sans-serif;resize:vertical}
 .compact .section-body,.compact .wi-body{padding:12px}.compact .section-card{margin-bottom:10px}.compact .report-content{line-height:1.55}
 @media print{.jump{display:none!important}}
+
+/* ═══ responsive layouts: mobile / tablet / desktop ═══ */
+[data-layout=mobile] .wrap{max-width:480px}
+[data-layout=tablet] .wrap{max-width:860px}
+[data-layout=desktop] .wrap{max-width:1320px}
+[data-layout=mobile] .logo span{display:none}
+[data-layout=mobile] .mini,[data-layout=mobile] .pdf-btn,[data-layout=mobile] .dr-item{min-height:42px}
+[data-layout=mobile] .pdf-toolbar-inner{flex-wrap:nowrap;overflow-x:auto}[data-layout=mobile] .pdf-btn{flex:none}
+[data-layout=mobile] .ins-grid,[data-layout=mobile] .wi-row{grid-template-columns:1fr}
+[data-layout=mobile] .wi-row output{text-align:left}
+[data-layout=tablet] .ins-grid{grid-template-columns:repeat(2,1fr)}
+[data-layout=desktop] #report-area{display:grid;grid-template-columns:180px minmax(0,1fr);column-gap:28px;align-items:start}
+[data-layout=desktop] #report-area>*{grid-column:2}
+[data-layout=desktop] #report-area>.jump{grid-column:1;grid-row:1/span 40;position:sticky;top:130px;flex-direction:column;overflow:visible;padding:0}
+[data-layout=desktop] .jump .mini{text-align:left;padding:9px 12px}
+[data-layout=desktop] .ins-grid{grid-template-columns:repeat(3,1fr)}
+[data-layout=desktop] .m-card{width:min(760px,100%)}
+@media print{[data-layout] #report-area{display:block!important}}
 </style>
 </head>
 <body>
@@ -1710,13 +1729,16 @@ function modal(title, html){ $('drawer').classList.remove('on'); $('scrim').clas
 
 // ── settings ──
 const ACCENTS=['#F5A623','#1ABC9C','#3498DB','#9B59B6','#E91E63','#27AE60'];
-function setSet(k,v){ SET[k]=v; saveSet(); applyTheme(); }
+function setSet(k,v){ SET[k]=v; saveSet(); applyTheme(); applyLayout(); }
 function openSettings(){
   modal('Settings', `
   <div class="f-row"><label>Accent colour</label><div class="sw">${ACCENTS.map(c=>`<button style="background:${c}" class="${c===SET.accent?'on':''}" onclick="setSet('accent','${c}');openSettings()" aria-label="${c}"></button>`).join('')}</div></div>
   <div class="f-row"><label>Text size</label><div class="seg">${[[14,'Small'],[16,'Medium'],[18,'Large']].map(([s,l])=>`<button class="${SET.fs===s?'on':''}" onclick="setSet('fs',${s});openSettings()">${l}</button>`).join('')}</div></div>
   <div class="f-row"><div class="tg"><span>Compact layout</span><input type="checkbox" ${SET.compact?'checked':''} onchange="setSet('compact',this.checked)"></div></div>
   <div class="f-row"><div class="tg"><span>Expand all report sections by default</span><input type="checkbox" ${SET.expand?'checked':''} onchange="setSet('expand',this.checked)"></div></div>
+  <div class="f-row"><label>Screen layout</label><div class="seg">${[['auto','Auto'],['mobile','Mobile'],['tablet','Tablet'],['desktop','Desktop']].map(([k,l])=>`<button class="${(SET.layout||'auto')===k?'on':''}" onclick="setSet('layout','${k}');openSettings()">${l}</button>`).join('')}</div></div>
+  <div class="f-row"><label>Verdict PDF layout</label><div class="seg">${[['auto','Match screen'],['mobile','Mobile'],['tablet','Tablet'],['desktop','Desktop']].map(([k,l])=>`<button class="${(SET.pdfLayout||'auto')===k?'on':''}" onclick="setSet('pdfLayout','${k}');openSettings()">${l}</button>`).join('')}</div>
+  <div class="ins-note">Mobile: phone-size pages, single column · Tablet: A4 portrait · Desktop: A4 landscape, two columns</div></div>
   <div class="f-row"><label>PDF theme</label><div class="seg">${[['dark','Dark'],['light','Light (print friendly)']].map(([k,l])=>`<button class="${SET.pdfTheme===k?'on':''}" onclick="setSet('pdfTheme','${k}');openSettings()">${l}</button>`).join('')}</div></div>
   <div class="f-row"><label>Analyst / firm name (shown in PDFs)</label><input type="text" value="${esc(SET.analyst)}" oninput="SET.analyst=this.value;saveSet()" placeholder="e.g. Hardik Patel"></div>
   <div class="f-row"><label>Portfolio size (Rs.) — for position sizing</label><input type="number" value="${SET.portfolio}" oninput="SET.portfolio=+this.value||0;saveSet()"></div>
@@ -1819,8 +1841,8 @@ async function shareReport(){ const t=summaryText(parsedData); try{ if(navigator
 // ── Full report PDF wrapper: renders with the chosen PDF theme ──
 async function exportPDF(){
   const prev=document.documentElement.dataset.theme, t=SET.pdfTheme==='light'?'light':'dark';
-  document.documentElement.dataset.theme=t; drawCharts(parsedData); await new Promise(r=>setTimeout(r,200));
-  try{ await _exportPDF(); } finally { document.documentElement.dataset.theme=prev; drawCharts(parsedData); }
+  const prevL=document.documentElement.dataset.layout; document.documentElement.dataset.layout='tablet'; document.documentElement.dataset.theme=t; drawCharts(parsedData); await new Promise(r=>setTimeout(r,250));
+  try{ await _exportPDF(); } finally { document.documentElement.dataset.theme=prev; document.documentElement.dataset.layout=prevL; drawCharts(parsedData); }
 }
 
 // ── VERDICT REPORT PDF (native vector text, selectable) ──
@@ -1828,8 +1850,11 @@ async function verdictPDF(){
   const d=parsedData; if(!d) return;
   const btn=$('btn-vpdf'); btn.disabled=true;
   try{
-    const { jsPDF } = window.jspdf, pdf=new jsPDF({unit:'mm',format:'a4'});
-    const W=210,H=297,M=14,CW=W-2*M, dk=SET.pdfTheme!=='light';
+    const { jsPDF } = window.jspdf;
+    const LY=(SET.pdfLayout&&SET.pdfLayout!=='auto')?SET.pdfLayout:curLayout(), MOB=LY==='mobile', DSK=LY==='desktop';
+    const [W,H,M]=MOB?[100,178,7]:DSK?[297,210,12]:[210,297,14];
+    const pdf=new jsPDF({unit:'mm',format:[Math.min(W,H),Math.max(W,H)],orientation:W>H?'landscape':'portrait'});
+    const CW=W-2*M, dk=SET.pdfTheme!=='light';
     const P=dk?{bg:[13,15,20],card:[26,30,40],tx:[232,234,240],t2:[154,160,176],bd:[45,52,65]}:{bg:[255,255,255],card:[243,245,249],tx:[27,31,42],t2:[85,93,110],bd:[214,219,230]};
     const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)), AC=hex(/^#[0-9a-f]{6}$/i.test(SET.accent)?SET.accent:'#F5A623');
     const GR=[39,174,96],RD=[231,76,60],AM=[245,166,35];
@@ -1839,15 +1864,28 @@ async function verdictPDF(){
     const T=(s,x,yy,sz=9,b=0,c=P.tx,o)=>{ pdf.setFont('helvetica',b?'bold':'normal'); pdf.setFontSize(sz); pdf.setTextColor(...c); pdf.text(String(s),x,yy,o); };
     const R=(x,yy,w,hh,c,r=1.5)=>{ pdf.setFillColor(...c); pdf.roundedRect(x,yy,w,hh,r,r,'F'); };
     const page=()=>{ if(pg)pdf.addPage(); pg++; pdf.setFillColor(...P.bg); pdf.rect(0,0,W,H,'F'); pdf.setFillColor(...AC); pdf.rect(0,0,W,2.2,'F');
-      T((d.companyName||d.ticker)+' — Verdict Report',M,9,7.5,1,AC); T('Page '+pg,W-M,9,7.5,0,P.t2,{align:'right'}); y=16; };
+      T(pdf.splitTextToSize((d.companyName||d.ticker)+' — Verdict Report',CW-20)[0],M,9,7.5,1,AC); T('Page '+pg,W-M,9,7.5,0,P.t2,{align:'right'}); y=16; };
     const need=h=>{ if(y+h>H-16) page(); };
     const head=s=>{ need(16); R(M,y,CW,8,P.card); pdf.setFillColor(...AC); pdf.rect(M,y,1.6,8,'F'); T(s.toUpperCase(),M+5,y+5.5,8.5,1,AC); y+=12; };
     const para=(s,x,w,sz=9,c=P.t2,lh=4.6)=>{ pdf.setFont('helvetica','normal'); pdf.setFontSize(sz); pdf.splitTextToSize(String(s),w).forEach(l=>{ need(lh); T(l,x,y,sz,0,c); y+=lh; }); };
-    const tbl=(cols,rows,ws_)=>{ need(8+rows.length*6.5>H-40?16:8+rows.length*6.5); R(M,y,CW,7,P.card,1); let x=M+2; cols.forEach((c,i)=>{ T(c,x,y+4.8,7.5,1,AC); x+=ws_[i]; }); y+=8;
+    const tbl=(cols,rows,w0)=>{
+      if(MOB){ rows.forEach(r=>{ need(16); T(String(r[0]==null||r[0]===''?(cols[0]||'—'):r[0]),M,y+3.5,8.5,1); y+=5.5; para(r.slice(1).map((c,i)=>(cols[i+1]||'')+': '+(c==null||c===''?'—':c)).join('    '),M+2,CW-2,7.5); y+=2.5; }); y+=2; return; }
+      const k=CW/w0.reduce((a,b)=>a+b,0), ws_=w0.map(x=>x*k);
+      need(8+rows.length*6.5>H-40?16:8+rows.length*6.5); R(M,y,CW,7,P.card,1); let x=M+2; cols.forEach((c,i)=>{ T(c,x,y+4.8,7.5,1,AC); x+=ws_[i]; }); y+=8;
       rows.forEach((r,ri)=>{ need(7); let x=M+2; r.forEach((c,i)=>{ T(String(c==null||c===''?'—':c),x,y+3.8,8,ri===0&&r.hl?1:0,i===0?P.tx:P.t2); x+=ws_[i]; }); pdf.setDrawColor(...P.bd); pdf.setLineWidth(.2); pdf.line(M,y+5.6,M+CW,y+5.6); y+=6.5; }); y+=3; };
 
     // ── PAGE 1: verdict cover
-    page(); R(M,y,CW,58,P.card,3); pdf.setFillColor(...cc); pdf.rect(M,y+3,1.8,52,'F');
+    page();
+    if(MOB){
+      const hl=pdf.splitTextToSize(d.companyName||d.ticker,CW-10), ch=60+hl.length*6.5;
+      R(M,y,CW,ch,P.card,3); pdf.setFillColor(...cc); pdf.rect(M,y+3,1.6,ch-6,'F');
+      T('EQUITY RESEARCH · VERDICT',M+5,y+7,6,1,AC); let yy=y+15; hl.forEach(l=>{ T(l,M+5,yy,13,1); yy+=6.5; });
+      T([d.ticker,d.exchange||'NSE'].join(' · '),M+5,yy,8,0,P.t2); yy+=4.5; T(d.sector||'',M+5,yy,8,0,P.t2); yy+=4.5;
+      T([d.reportDate,SET.analyst].filter(Boolean).join(' · '),M+5,yy,7,0,P.t2); yy+=5;
+      R(M+5,yy,CW-10,11,cc,2); T(call,M+CW/2,yy+7.4,11,1,[255,255,255],{align:'center'}); yy+=16;
+      T('CMP',M+5,yy,6.5,0,P.t2); T('SCORE',M+CW/2+2,yy,6.5,0,P.t2); yy+=6; T('Rs.'+(d.cmp||'—'),M+5,yy,13,1); T(ws.toFixed(2)+' / 5',M+CW/2+2,yy,13,1,cc);
+      y+=ch+6;
+    } else { R(M,y,CW,58,P.card,3); pdf.setFillColor(...cc); pdf.rect(M,y+3,1.8,52,'F');
     T('EQUITY RESEARCH · VERDICT',M+7,y+9,7,1,AC);
     T(d.companyName||d.ticker,M+7,y+19,19,1);
     T([d.ticker,d.exchange||'NSE',d.sector].filter(Boolean).join('  ·  '),M+7,y+26,9,0,P.t2);
@@ -1855,43 +1893,46 @@ async function verdictPDF(){
     R(M+7,y+38,52,12,cc,2); T(call,M+33,y+46,12,1,[255,255,255],{align:'center'});
     T('CMP',W-M-6,y+11,7,0,P.t2,{align:'right'}); T('Rs.'+(d.cmp||'—'),W-M-6,y+21,17,1,P.tx,{align:'right'});
     T('WEIGHTED SCORE',W-M-6,y+33,7,0,P.t2,{align:'right'}); T(ws.toFixed(2)+' / 5',W-M-6,y+44,17,1,cc,{align:'right'});
-    y+=66;
-    T(d.verdictHeadline||'EQUITY RESEARCH REPORT',M,y,13,1); y+=7;
+    y+=66; }
+    { const fz=MOB?10.5:13; pdf.setFont('helvetica','bold'); pdf.setFontSize(fz); pdf.splitTextToSize(d.verdictHeadline||'EQUITY RESEARCH REPORT',CW).forEach(l=>{ T(l,M,y,fz,1); y+=fz*.48; }); y+=2; }
     [[d.bullet1,d.bullet1Type],[d.bullet2,d.bullet2Type],[d.bullet3,d.bullet3Type]].filter(b=>b[0]).forEach(([t,ty])=>{ pdf.setFillColor(...(ty==='pos'?GR:ty==='neg'?RD:AC)); pdf.circle(M+1.5,y-1.2,1,'F'); para(t,M+6,CW-6,9.5,P.t2); y+=1; });
-    y+=4; // gauge
+    y+=4; need(22); // gauge
     const seg=[RD,[230,126,34],AM,[154,205,50],GR], sw=CW/5; seg.forEach((c,i)=>{ R(M+i*sw,y,sw-1,5,c,1); });
     const gx=M+Math.max(0,Math.min(1,(ws-1)/4))*CW; pdf.setFillColor(...P.tx); pdf.triangle(gx-2,y-3.5,gx+2,y-3.5,gx,y-.4,'F');
-    ['STRONG SELL','SELL','HOLD','BUY','STRONG BUY'].forEach((l,i)=>T(l,M+i*sw+sw/2,y+9.5,6.5,0,P.t2,{align:'center'})); y+=17;
+    ['STRONG SELL','SELL','HOLD','BUY','STRONG BUY'].forEach((l,i)=>T(l,M+i*sw+sw/2,y+9.5,MOB?5:6.5,0,P.t2,{align:'center'})); y+=17;
     // tiles
     const tiles=[['Market Cap','Rs.'+fm(d.marketCapRaw||0)+' Cr'],['Category',d.capCategory],['P/E',d.peRatio],['P/B',d.pbRatio],
       bank?['ROA',fmtPct(d.roa)]:['ROE',fmtPct(d.roe)], bank?['Gross NPA',fmtPct(d.grossNPA)]:['Debt/Equity',d.debtToEquity],['Div. Yield',fmtPct(d.dividendYield)],['Risk Level',d.riskLevel]];
-    const tw=(CW-9)/4; tiles.forEach((t,i)=>{ const x=M+(i%4)*(tw+3), yy=y+Math.floor(i/4)*19; R(x,yy,tw,16,P.card,2); T(t[0].toUpperCase(),x+3,yy+5,6,0,P.t2); T(t[1]||'—',x+3,yy+12,9.5,1); }); y+=42;
+    const tc=MOB?2:DSK?8:4; need(Math.ceil(8/tc)*19+4); const tw=(CW-3*(tc-1))/tc; tiles.forEach((t,i)=>{ const x=M+(i%tc)*(tw+3), yy=y+Math.floor(i/tc)*19; R(x,yy,tw,16,P.card,2); T(t[0].toUpperCase(),x+3,yy+5,6,0,P.t2); T(t[1]||'—',x+3,yy+12,9.5,1); }); y+=Math.ceil(8/tc)*19+4;
     const c=nn(d.cmp),lo=nn(d.w52Low),hi=nn(d.w52High);
-    if(c&&lo&&hi&&hi>lo){ T('52-WEEK RANGE',M,y,7,1,AC); y+=4; const gr=pdf.GState?null:null; R(M,y,CW,3,P.card,1.5); const p=(c-lo)/(hi-lo); R(M,y,Math.max(2,CW*p),3,AC,1.5);
+    if(c&&lo&&hi&&hi>lo){ need(16); T('52-WEEK RANGE',M,y,7,1,AC); y+=4; const gr=pdf.GState?null:null; R(M,y,CW,3,P.card,1.5); const p=(c-lo)/(hi-lo); R(M,y,Math.max(2,CW*p),3,AC,1.5);
       T('Low Rs.'+lo,M,y+8,7.5,0,P.t2); T('CMP Rs.'+c+'  ('+(p*100).toFixed(0)+'%)',M+CW/2,y+8,7.5,1,P.tx,{align:'center'}); T('High Rs.'+hi,M+CW,y+8,7.5,0,P.t2,{align:'right'}); y+=14; }
 
     // ── PAGE 2: scorecard + sizing
     page(); head('Weighted scorecard');
-    d.scorecard.forEach(s=>{ need(18); const col=s.score>=4?GR:s.score>=3?AM:RD;
-      T(s.name,M,y,9,1); T(s.score+' / 5  ·  '+s.weight+'% weight',W-M,y,8.5,1,col,{align:'right'}); y+=3; R(M,y,CW,2.6,P.card,1.2); R(M,y,Math.max(1.5,CW*s.score/5),2.6,col,1.2); y+=6;
-      if(s.comment) para(s.comment,M,CW,8.5); y+=3; });
+    { const cn=DSK?2:1, cw=(CW-(cn-1)*10)/cn;
+      const item=(s,x,yy)=>{ const col=s.score>=4?GR:s.score>=3?AM:RD; T(s.name,x,yy,9,1); T(s.score+(MOB?'/5 · ':' / 5  ·  ')+s.weight+(MOB?'%':'% weight'),x+cw,yy,8.5,1,col,{align:'right'}); yy+=3; R(x,yy,cw,2.6,P.card,1.2); R(x,yy,Math.max(1.5,cw*s.score/5),2.6,col,1.2); yy+=6;
+        if(s.comment){ pdf.setFont('helvetica','normal'); pdf.setFontSize(8.5); pdf.splitTextToSize(String(s.comment),cw).forEach(l=>{ T(l,x,yy,8.5,0,P.t2); yy+=4.4; }); } return yy+3; };
+      for(let i=0;i<d.scorecard.length;i+=cn){ need(34); const ys=[]; for(let j=0;j<cn&&i+j<d.scorecard.length;j++) ys.push(item(d.scorecard[i+j],M+j*(cw+10),y)); y=Math.max(...ys); } }
     need(30); R(M,y,CW,22,P.card,2.5); T('FINAL WEIGHTED SCORE',M+5,y+7,7,1,P.t2); T(ws.toFixed(2),M+5,y+17,20,1,cc);
-    T('Score-implied call: '+scoreCall(ws),M+60,y+10,9.5,1,cc); T('Analyst call: '+call,M+60,y+17,9,0,P.t2); y+=30;
-    T('Thresholds: >=4.0 Strong Buy  |  3.5-3.9 Buy  |  2.5-3.4 Hold  |  1.5-2.4 Sell  |  <1.5 Strong Sell',M,y,7,0,P.t2); y+=10;
+    { const sx=MOB?M+28:M+60, sf=MOB?7.5:9.5; T('Score-implied call: '+scoreCall(ws),sx,y+10,sf,1,cc); T('Analyst call: '+call,sx,y+17,sf-.5,0,P.t2); } y+=30;
+    para('Thresholds: >=4.0 Strong Buy  |  3.5-3.9 Buy  |  2.5-3.4 Hold  |  1.5-2.4 Sell  |  <1.5 Strong Sell',M,CW,7); y+=6;
     head('Position sizing'); const ms=nn(d.maxStock)||0, mx=nn(d.maxSector)||0, port=SET.portfolio||0, al=port*ms/100;
     tbl(['Parameter','Value'],[['Max single-stock exposure',ms?ms+'% of portfolio':'—'],['Max sector exposure',mx?mx+'% of portfolio':'—'],
       ['Portfolio size (Settings)',port?'Rs.'+fm(port):'—'],['Max allocation to this stock',al?'Rs.'+fm(Math.round(al)):'—'],['Approx. shares at CMP',al&&c?fm(Math.floor(al/c)):'—']],[90,80]);
 
     // ── PAGE 3: bull/bear + checks + valuation
     page(); head('Bull case vs bear case');
-    const colW=(CW-6)/2, y0=y; let yb=y0, ye=y0;
-    const colList=(arr,x,col,sym)=>{ let yy=y0; arr.forEach(t=>{ const L=pdf.splitTextToSize(t,colW-7); pdf.setFontSize(8.5); T(sym,x,yy,9,1,col); L.forEach((l,i)=>{ T(l,x+6,yy,8.5,0,P.t2); yy+=4.4; }); yy+=2.2; }); return yy; };
-    T('BULL CASE',M,y0-1,7,1,GR); T('BEAR CASE',M+colW+6,y0-1,7,1,RD); y=y0+4;
-    const yb2=(()=>{ let yy=y; (d.strengths.length?d.strengths:['—']).forEach(t=>{ const L=pdf.splitTextToSize(t,colW-7); T('+',M,yy,9,1,GR); L.forEach(l=>{T(l,M+6,yy,8.5,0,P.t2);yy+=4.4;}); yy+=2.2; }); return yy; })();
-    const ye2=(()=>{ let yy=y; (d.concerns.length?d.concerns:['—']).forEach(t=>{ const L=pdf.splitTextToSize(t,colW-7); T('-',M+colW+6,yy,9,1,RD); L.forEach(l=>{T(l,M+colW+12,yy,8.5,0,P.t2);yy+=4.4;}); yy+=2.2; }); return yy; })();
-    y=Math.max(yb2,ye2)+3;
-    if(d.qualitySummary){ para(d.qualitySummary,M,CW,9); y+=2; T('Revenue CAGR 5Y: '+(d.revenueCAGR||'—')+'%   |   Profit CAGR 5Y: '+(d.profitCAGR||'—')+'%   |   Margin trend: '+(d.marginTrend||'—'),M,y,8,1,P.tx); y+=9; }
-    head('Smart health checks'); insights(d).forEach(i=>{ need(7); pdf.setFillColor(...(i.s==='pass'?GR:i.s==='warn'?AM:RD)); pdf.circle(M+1.8,y-1.3,1.6,'F'); T(i.t,M+6,y,8.5,0,P.t2); y+=6; }); y+=4;
+    const colW=MOB?CW:(CW-6)/2;
+    const lst=(arr,x,sym,col,yy)=>{ (arr.length?arr:['—']).forEach(t=>{ const L=pdf.splitTextToSize(t,colW-7); T(sym,x,yy,9,1,col); L.forEach(l=>{ T(l,x+6,yy,8.5,0,P.t2); yy+=4.4; }); yy+=2.2; }); return yy; };
+    if(MOB){ need(10); T('BULL CASE',M,y,7,1,GR); y=lst(d.strengths,M,'+',GR,y+4); need(10); T('BEAR CASE',M,y,7,1,RD); y=lst(d.concerns,M,'-',RD,y+4)+3; }
+    else { T('BULL CASE',M,y,7,1,GR); T('BEAR CASE',M+colW+6,y,7,1,RD); const y0=y+4; y=Math.max(lst(d.strengths,M,'+',GR,y0),lst(d.concerns,M+colW+6,'-',RD,y0))+3; }
+    if(d.qualitySummary){ para(d.qualitySummary,M,CW,9); y+=2; para('Revenue CAGR 5Y: '+(d.revenueCAGR||'—')+'%   |   Profit CAGR 5Y: '+(d.profitCAGR||'—')+'%   |   Margin trend: '+(d.marginTrend||'—'),M,CW,8,P.tx); y+=4; }
+    head('Smart health checks'); { const IN=insights(d), cn=DSK?2:1, cwd=(CW-(cn-1)*8)/cn, per=Math.ceil(IN.length/cn); let ym=y;
+      for(let c2=0;c2<cn;c2++){ let yy=y; IN.slice(c2*per,(c2+1)*per).forEach(i=>{ if(cn===1&&yy>H-18){ page(); yy=y; } const x=M+c2*(cwd+8);
+        pdf.setFillColor(...(i.s==='pass'?GR:i.s==='warn'?AM:RD)); pdf.circle(x+1.8,yy-1.3,1.6,'F'); pdf.setFontSize(8.5);
+        pdf.splitTextToSize(i.t,cwd-6).forEach(l=>{ T(l,x+6,yy,8.5,0,P.t2); yy+=4.4; }); yy+=1.8; }); ym=Math.max(ym,yy); }
+      y=ym+4; }
     head('Valuation vs peers'); if(d.valSummary) para(d.valSummary,M,CW,9); y+=1;
     T('Overall: '+(d.valVerdict||'—'),M,y,9,1,d.valVerdict==='Attractive'?GR:d.valVerdict==='Expensive'?RD:AM); y+=6;
     [d.peVsHistorical,d.pbVsHistorical].filter(Boolean).forEach(t=>para(t,M,CW,8.5)); y+=2;
@@ -1905,10 +1946,12 @@ async function verdictPDF(){
     tbl(['Institutional','FII','MF / DII','Promoter','Public','Pledged'],[[fmtPct(d.totalInst),fmtPct(d.fii),fmtPct(d.mf),fmtPct(d.promoter),fmtPct(d.publicHolding),d.pledged||'None']],[30,28,28,28,28,28]);
     if(d.annualTable.length){ head('Annual financials (Rs. Cr)'); if(d.finSummary) para(d.finSummary,M,CW,9); y+=1;
       tbl(['Year','Revenue / NII','Op. Profit','Net Profit'].concat(bank?['GNPA %','NNPA %']:[]), d.annualTable.map(r=>[r.year,fm(r.revenue),fm(r.opProfit),fm(r.pat)].concat(bank?[r.grossNPA,r.netNPA]:[])), bank?[26,32,30,30,24,24]:[40,45,45,45]); }
-    ['chart-revenue','chart-pat'].forEach(id=>{ const cv=$(id); if(cv&&cv.width){ const h=Math.min(55,CW*cv.height/cv.width); need(h+8); T(id==='chart-revenue'?'REVENUE / NII TREND':'NET PROFIT TREND',M,y,7,1,AC); y+=3; pdf.addImage(cv.toDataURL('image/png'),'PNG',M,y,CW,h); y+=h+6; } });
-    if(d.about){ head('Company snapshot'); para(d.about,M,CW,9); y+=2; T([d.founded&&'Founded '+d.founded,d.hq,d.indices].filter(Boolean).join('  ·  '),M,y,8,0,P.t2); y+=8; }
+    { const cvs=['chart-revenue','chart-pat'].map(id=>$(id)).filter(cv=>cv&&cv.width), cn=DSK?2:1, cw2=(CW-(cn-1)*6)/cn;
+      for(let i=0;i<cvs.length;i+=cn){ const row=cvs.slice(i,i+cn), hs=row.map(cv=>Math.min(55,cw2*cv.height/cv.width)), hm=Math.max(...hs); need(hm+10);
+        row.forEach((cv,j)=>{ const x=M+j*(cw2+6); T(cv.id==='chart-revenue'?'REVENUE / NII TREND':'NET PROFIT TREND',x,y,7,1,AC); pdf.addImage(cv.toDataURL('image/png'),'PNG',x,y+3,cw2,hs[j]); }); y+=hm+10; } }
+    if(d.about){ head('Company snapshot'); para(d.about,M,CW,9); y+=2; para([d.founded&&'Founded '+d.founded,d.hq,d.indices].filter(Boolean).join('  ·  '),M,CW,8); y+=4; }
     const nt_=getNote(d); if(nt_){ head('Analyst notes'); para(nt_,M,CW,9); y+=3; }
-    need(26); R(M,y,CW,22,P.card,2); pdf.setFont('helvetica','normal'); pdf.setFontSize(6.8); pdf.setTextColor(...P.t2);
+    const dh=MOB?36:22; need(dh+4); R(M,y,CW,dh,P.card,2); pdf.setFont('helvetica','normal'); pdf.setFontSize(6.8); pdf.setTextColor(...P.t2);
     pdf.text(pdf.splitTextToSize('DISCLAIMER: This report is generated from user-provided data for informational purposes only and does not constitute investment advice or a recommendation to buy, sell or hold any security. Verify all data from BSE/NSE/Screener.in and consult a SEBI-registered adviser before investing.',CW-8),M+4,y+5);
     // footers
     const n=pdf.getNumberOfPages(); for(let i=1;i<=n;i++){ pdf.setPage(i); T('Generated by Equity Analyst Pro · '+new Date().toLocaleDateString('en-IN'),M,H-6,6.5,0,P.t2); T(i+' / '+n,W-M,H-6,6.5,0,P.t2,{align:'right'}); }
@@ -2075,7 +2118,10 @@ if(/[?&]demo/.test(location.search)) addEventListener('load',()=>setTimeout(load
 addEventListener('keydown',e=>{ if(/INPUT|TEXTAREA/.test(e.target.tagName)||e.ctrlKey||e.metaKey)return; const k=e.key.toLowerCase();
   if(k==='escape')closeAll(); else if(k==='t')cycleTheme(); else if(k==='m')openDrawer(); else if(k==='s')openSettings(); else if(k==='l')openLib(); else if(k==='c')openCompare(); else if(k==='e')openExport(); else if(k==='d')loadDemo(); else if(k==='?')openHelp(); });
 
-buildUI(); applyTheme();
+function curLayout(){ const l=SET.layout||'auto'; if(l!=='auto') return l; const w=innerWidth; return w<700?'mobile':w<1100?'tablet':'desktop'; }
+function applyLayout(){ document.documentElement.dataset.layout=curLayout(); }
+addEventListener('resize',applyLayout);
+buildUI(); applyTheme(); applyLayout();
 </script>
 </body>
 </html>
